@@ -1,0 +1,32 @@
+feat(data): 处理 P0/P1 数据缺口 —— 财报PIT、退市股、龙虎榜/调研、股息率、ST名单
+
+P0-1 财报公告日（PIT）
+- finance_report 新增 ann_date；pull_finance_ann_date.py 从东财业绩报表回填
+- 发现该接口的"最新公告日期"是最新一期公告日（非当期中），新增 fix_ann_date.py 保守校正：
+  合理披露窗口内保留真实值，其余用法定截止日上界（Q1 4-30 / H1 8-31 / Q3 10-31 / 年报次年 4-30）
+- scan.load_fundamentals(end) 增加 PIT 过滤并去掉硬编码 period 上限
+  抽样：2020-06-30→2020Q1、2022-12-31→2022Q3、2026-11-27→2026Q3
+
+P0-2 退市股
+- 腾讯对退市股返回空 → 新增 pull_delisted_sina.py（新浪源，标记 source=sina_delisted）
+- 2019 年后退市 241 只 → 240 只 / 246,559 行；bars 覆盖 5224 → 5464 只
+
+P0-3 历史 ST（部分）
+- mark_st_current.py 优先东财风险警示板（375 只），名称匹配降为兜底；当日标记 189 只
+- 历史仍只能从今天累积（回填需 Tushare namechange / baostock）
+
+P1-4 龙虎榜 + 机构调研
+- 新增 pull_alt_data.py：龙虎榜→lhb_full.db.lhb_detail（41,468 行，2024-11 起）；
+  机构调研→jgdy_full.db.jgdy（8,241 行，近 90 交易日）
+- tech_pitch._dragon_tiger_score() 增加本地龙虎榜兜底（净买额 tanh 加权），不再一律 0.5
+
+P1-5 股息率
+- 东财分红（按报告期批量）÷ 最新收盘 → valuation.dv_ttm，3316 只
+
+P1-6 ST 名单口径：改东财接口
+
+环境修复：本机 TEMP 为 8.3 短路径导致 SQLite 排序临时文件打不开
+（unable to open database file），新增 dsh_env.py 在 7 个入口自动改写 TEMP 到 data/tmp
+
+日更链 22 → 25 步（新增 龙虎榜增量/机构调研/股息率）
+文档：缺口清单增加"本轮处理结果"并更新数据表；README 已知限制；部署记录 §8.18
