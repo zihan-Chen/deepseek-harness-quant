@@ -178,6 +178,9 @@ def main() -> int:
     for r in ok:
         sig[d8][r["code"]] = {k: r[k] for k in ("gap", "v30_ratio", "first5_ratio", "share20", "hold_share", "strength")}
     sig_path.write_text(json.dumps(sig, ensure_ascii=False), encoding="utf-8")
+    # ★scan 的 load_auction_signals 用 glob("auction_signal_*.json")，所以再落一份带日期的
+    (LOGS / f"auction_signal_{d8}.json").write_text(
+        json.dumps({d8: sig[d8]}, ensure_ascii=False), encoding="utf-8")
 
     print(f"竞价过滤 {date}（{len(rows)} 只）→ {out.name}")
     for r in rows:
