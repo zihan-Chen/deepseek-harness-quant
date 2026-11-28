@@ -1,3 +1,4 @@
+﻿import dsh_env  # noqa: F401
 # -*- coding: utf-8 -*-
 """scripts/daily_run.py — 盘后日更一条命令（可挂 Windows 计划任务）。
 
@@ -57,6 +58,10 @@ STEPS_FULL = [
     # 估值快照（免费源，PE/PB/总市值）→ finance.db.valuation；不跑则 value/quality_gap 类与
     # 个股诊断的估值维度全部缺数据（scan.load_valuation 优先读这张表）
     ("估值快照",      ["scripts/pull_valuation_baidu.py", "--workers", "6"],               900, False),
+    # P1 外部数据（免费源）：龙虎榜 / 机构调研 / 股息率 → lhb_full.db / jgdy_full.db / valuation.dv_ttm
+    ("龙虎榜增量",    ["scripts/pull_alt_data.py", "--what", "lhb", "--months", "1"],      300, False),
+    ("机构调研",      ["scripts/pull_alt_data.py", "--what", "jgdy", "--days", "5"],       300, False),
+    ("股息率",        ["scripts/pull_alt_data.py", "--what", "dividend"],                   300, False),
     ("沪深300指数",   ["scripts/load_index.py"],                                            300, False),
     ("宏观缓存",      ["data/fetch_macro_cache.py"],                                        300, False),
     ("五福缓存",      ["scripts/build_wufu_cache.py"],                                      300, False),

@@ -103,10 +103,13 @@ ETF 映射           41 张 pitch 卡 + 8 只配置建议（复制组合相关 0
 ### 7. 已知限制
 
 - 估值数据已用**百度股市通**免费源补齐（`scripts/pull_valuation_baidu.py` → `finance.db.valuation`，
-  5119 只 PE(TTM)/PB/总市值，约 8 分钟）；百度不提供**股息率**，`dv_ratio` 为空；
-  官方 Tushare `daily_basic` 需 2000 积分，作者备用服务器地址未公开，两条路本机均不可用；
-- 历史 ST 标记未回填（仅最新交易日）；
-- 龙虎榜/股东户数/机构调研未拉取，相关因子为空；
+  5119 只 PE(TTM)/PB/总市值）；股息率由东财分红计算补入（`dv_ttm`，约 3300 只）；百度不提供流通市值，
+  `circ_mv` 仍空（用 `hist_mv.db` 反推近似）；官方 Tushare `daily_basic` 需 2000 积分、作者备用服务器地址未公开；
+- 财报已有**公告日 `ann_date`**（东财业绩报表回填 + 法定截止日上界校正），
+  `scan.load_fundamentals(date)` 按公告日做 PIT 过滤；历史 ST 标记仍只有最新交易日
+  （回填需 Tushare `namechange` 或 baostock）；
+- 龙虎榜（`lhb_full.db`，2024-11 起）与机构调研（`jgdy_full.db`，近 90 交易日）已入库并接入短线龙虎榜分；
+  股东户数（`gdhs_full.db`）尚未拉取；退市股已补 240 只（新浪源，2019 年后退市）；
 - 择时的"政策"维度缺 EPU 数据（FRED 不可达，akshare 备源只到 2023-11）→ 固定中性 50，界面标注 `EPU缺失`；
 - 择时的"宏观"维度依赖 `report/daily_signal.py`，该文件未包含在开源发布包中 → 目前回退 50。
 

@@ -1,3 +1,12 @@
+try:
+    import dsh_env  # noqa: F401  (TEMP 短路径修复，见 dsh_env.py)
+except ModuleNotFoundError:  # 以脚本方式直接运行时，先把仓库根加入 sys.path
+    import sys as _sys
+    import pathlib as _pl
+    _root = next((p for p in _pl.Path(__file__).resolve().parents if (p / "dsh_env.py").exists()), None)
+    if _root and str(_root) not in _sys.path:
+        _sys.path.insert(0, str(_root))
+    import dsh_env  # noqa: F401
 # -*- coding: utf-8 -*-
 """factors/opportunities/tech_pitch_v3.py — 科技线 Pitch 池 v3（2026-08-11 用户核心批评重构）
 
@@ -301,8 +310,39 @@ def _stop_safety_score(code: str, df: pd.DataFrame) -> tuple:
     return float(np.clip(score, 0.05, 0.95)), round(stop, 2), round(atr, 2)
 
 
+def _lhb_local_score(code: str) -> float | None:
+    """本地龙虎榜兜底分（0-1）：读 data/cache/lhb_full.db（东财源，已入库 2024-11 起）。
+
+    评分：近 120 个交易日
+      · 有上榜且净买额合计 > 0 → 0.55 + 0.30×tanh(净买/成交)
+      · 有上榜但净买为负        → 0.45 - 0.30×tanh(|净买|/成交)
+      · 无上榜记录              → None（交回中性 0.5，不伪造信号）
+    """
+    import sqlite3 as _sq
+    p = BASE / "data" / "cache" / "lhb_full.db"
+    if not p.exists():
+        return None
+    try:
+        con = _sq.connect(f"{p.resolve().as_uri()}?mode=ro&immutable=1", uri=True, timeout=3)
+        rows = con.execute(
+            "SELECT SUM(net_buy), SUM(amount), COUNT(*) FROM lhb_detail "
+            "WHERE code=? AND date >= date((SELECT MAX(date) FROM lhb_detail), '-180 day')",
+            (code,)).fetchone()
+        con.close()
+    except Exception:
+        return None
+    if not rows or not rows[2]:
+        return None
+    net, amt, n = rows
+    if not amt:
+        return 0.55 if (net or 0) > 0 else 0.45
+    ratio = (net or 0) / amt
+    base = 0.55 + 0.30 * np.tanh(ratio * 5) if (net or 0) > 0 else 0.45 + 0.30 * np.tanh(ratio * 5)
+    return float(np.clip(base, 0.05, 0.95))
+
+
 def _dragon_tiger_score(code: str) -> float:
-    """③ 龙虎榜分（0-1）：top_list 净买/机构席位（moneyflow_verify，失败降级 0.5 中性——不拉低不拉高）"""
+    """③ 龙虎榜分（0-1）：top_list 净买/机构席位（moneyflow_verify，失败降级本地龙虎榜，再降 0.5 中性）"""
     try:
         from data import moneyflow_verify as mv
         v = mv.verify_breakout(code, datetime.now().strftime("%Y-%m-%d"))
@@ -316,9 +356,13 @@ def _dragon_tiger_score(code: str) -> float:
             row = tl[tl["ts_code"] == code]
             if len(row) and row.iloc[0].get("net_amount", 0) > 0:
                 return 0.65
-        return 0.5   # 数据不可用 → 中性（不干扰短线表现+止损主评判）
     except Exception:
-        return 0.5
+        pass
+    # ★2026-11-28：Tushare 不可用 → 用本地东财龙虎榜（P1 补数）兜底
+    local = _lhb_local_score(code)
+    if local is not None:
+        return local
+    return 0.5   # 完全无数据 → 中性（不干扰短线表现+止损主评判）
 
 
 def _name_map():

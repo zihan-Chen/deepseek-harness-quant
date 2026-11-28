@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """strategy/ranking_v2.py — 多因子排名引擎（优中选优 · 2026-08-07）
 
 定位：v3 等权+Regime 的**精选参考层**——在通过硬过滤的池子里，用
@@ -30,6 +30,15 @@ warnings.filterwarnings("ignore")
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE))
 
+try:
+    import dsh_env  # noqa: F401  (TEMP 短路径修复，见 dsh_env.py)
+except ModuleNotFoundError:  # 以脚本方式直接运行时，先把仓库根加入 sys.path
+    import sys as _sys
+    import pathlib as _pl
+    _root = next((p for p in _pl.Path(__file__).resolve().parents if (p / "dsh_env.py").exists()), None)
+    if _root and str(_root) not in _sys.path:
+        _sys.path.insert(0, str(_root))
+    import dsh_env  # noqa: F401
 import numpy as np
 import pandas as pd
 

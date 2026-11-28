@@ -1,3 +1,4 @@
+﻿import dsh_env  # noqa: F401
 # -*- coding: utf-8 -*-
 """QuantDeck 启动器：一键启动 量化 Deck（:8787）+ DeepSeek HARNESS（:3080）。
 

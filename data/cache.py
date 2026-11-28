@@ -19,6 +19,18 @@ from pathlib import Path
 
 import pandas as pd
 
+# ★2026-11-28 修复（环境级）：本机 TEMP/TMP 是 8.3 短路径（C:\Users\ADMINI~1\...），
+#   SQLite 建排序用临时文件时打不开 → 任何带 GROUP BY / ORDER BY 的查询报
+#   "unable to open database file"（如 load_quality / scan 的因子查询）。
+#   仅当检测到 "~" 短路径时，把 TEMP/TMP 指到仓库内可写目录（对其他环境无影响）。
+if "~" in (os.environ.get("TEMP") or "") or "~" in (os.environ.get("TMP") or ""):
+    _tmpdir = Path(__file__).resolve().parent.parent / "data" / "tmp"
+    try:
+        _tmpdir.mkdir(parents=True, exist_ok=True)
+        os.environ["TEMP"] = os.environ["TMP"] = str(_tmpdir)
+    except Exception:
+        pass
+
 # 缓存目录解析（优先级：环境变量 LWQUANT_CACHE_DIR > params.yaml data.cache_dir > 默认 data/cache）
 def _resolve_cache_dir() -> Path:
     env = os.environ.get("LWQUANT_CACHE_DIR")

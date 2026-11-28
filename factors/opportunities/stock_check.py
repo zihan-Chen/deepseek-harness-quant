@@ -1,3 +1,4 @@
+﻿import dsh_env  # noqa: F401
 # -*- coding: utf-8 -*-
 """factors/opportunities/stock_check.py — 个股交叉评级（2026-08-10 用户需求）
 

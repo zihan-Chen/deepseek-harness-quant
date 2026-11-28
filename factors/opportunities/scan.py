@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """factors/opportunities/scan.py — 每日机会扫描器（v1.0 · 2026-08-08）
 
 流程：全市场面板 → 因子计算 → 每类机会触发 → 统一评分 → 机会大池子
@@ -44,6 +44,16 @@ except Exception:
 BASE = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(BASE))
 
+
+try:
+    import dsh_env  # noqa: F401  (TEMP 短路径修复，见 dsh_env.py)
+except ModuleNotFoundError:  # 以脚本方式直接运行时，先把仓库根加入 sys.path
+    import sys as _sys
+    import pathlib as _pl
+    _root = next((p for p in _pl.Path(__file__).resolve().parents if (p / "dsh_env.py").exists()), None)
+    if _root and str(_root) not in _sys.path:
+        _sys.path.insert(0, str(_root))
+    import dsh_env  # noqa: F401
 import numpy as np
 import pandas as pd
 
@@ -219,12 +229,31 @@ def load_fundamentals(end: str = None) -> pd.DataFrame:
       ORDER BY COUNT(*) DESC 会取到 2022 年报 5399 只（太老）→ 按 period 倒序 + 覆盖阈值，2026-08-09 修复）
     """
     con = sqlite3.connect(FIN_DB)
-    period = con.execute(
-        "SELECT period FROM finance_report WHERE period < '2026-07-01' "
-        "GROUP BY period HAVING COUNT(*) >= 4000 ORDER BY period DESC LIMIT 1").fetchone()[0]
-    rows = con.execute(
-        "SELECT code, period, net_profit, sq_net_yoy, sq_rev_yoy, roe FROM finance_report WHERE period=?",
-        (period,)).fetchall()
+    # ★2026-11-28 PIT 改造（P0）：传了 end 就只取"该日之前已公告"的报告期
+    #   （此前按 period 取最新一期 → 回看历史时用到了当时还没披露的财报，属前视偏差）
+    if end:
+        row = con.execute(
+            "SELECT period FROM finance_report WHERE period <= ? "
+            "AND (ann_date IS NULL OR ann_date <= ?) "
+            "GROUP BY period HAVING COUNT(*) >= 4000 ORDER BY period DESC LIMIT 1",
+            (end, end)).fetchone()
+    else:
+        row = con.execute(
+            "SELECT period FROM finance_report WHERE period <= date('now') "
+            "GROUP BY period HAVING COUNT(*) >= 4000 ORDER BY period DESC LIMIT 1").fetchone()
+    period = row[0] if row else None
+    if not period:
+        con.close()
+        return pd.DataFrame(columns=["code", "period", "net_profit", "sq_net_yoy", "sq_rev_yoy", "roe"])
+    if end:
+        rows = con.execute(
+            "SELECT code, period, net_profit, sq_net_yoy, sq_rev_yoy, roe FROM finance_report "
+            "WHERE period=? AND (ann_date IS NULL OR ann_date <= ?)",
+            (period, end)).fetchall()
+    else:
+        rows = con.execute(
+            "SELECT code, period, net_profit, sq_net_yoy, sq_rev_yoy, roe FROM finance_report WHERE period=?",
+            (period,)).fetchall()
     con.close()
     df = pd.DataFrame(rows, columns=["code", "period", "net_profit", "sq_net_yoy", "sq_rev_yoy", "roe"])
     df["code6"] = df["code"].astype(str).str[:6]

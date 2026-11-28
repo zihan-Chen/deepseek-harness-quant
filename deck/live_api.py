@@ -1,3 +1,4 @@
+﻿import dsh_env  # noqa: F401
 # -*- coding: utf-8 -*-
 """deck/live_api.py — 实时 API 层（任务包 F1，2026-08-10 总指导自接）
 
