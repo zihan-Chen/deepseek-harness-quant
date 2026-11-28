@@ -1513,7 +1513,25 @@ def load_external_signals() -> dict:
         #   lhb_jg_cnt_20 等符号反因子会重新进入共识（方向错配命中决策链）。黑名单过滤统一
         #   下沉到此：无论动态/fallback 名单，一律剔除符号反因子。
         _dyn = _dynamic_ext_factors() or []
-        _ext_list = [f for f in (_dyn or [x for x in EXT_SIGNAL_FACTORS if x not in EXT_SIGN_REVERSED])]
+        # ★2026-11-29 本地因子池适配：黑名单里的符号反因子在**本地池已做方向校正**
+        #   （rank 按 IC 符号统一，越大越好），此时再剔除会让动态名单只剩 1 个因子、
+        #   pv_consensus 永远触发不了。规则改为：黑名单因子只有在 health 里 ICIR120<=0
+        #   （确实符号反）时才剔除。
+        _pos_ok = set()
+        try:
+            _hg = sorted(EXT_POOL_DIR.parent.glob("health/health_*.csv"))
+            if _hg:
+                import csv as _csv
+                for _r in _csv.DictReader(open(_hg[-1], encoding="utf-8")):
+                    try:
+                        if float(_r.get("icir120") or 0) > 0:
+                            _pos_ok.add(_r.get("factor"))
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+        _ext_list = [f for f in (_dyn or [x for x in EXT_SIGNAL_FACTORS
+                                          if x not in EXT_SIGN_REVERSED or x in _pos_ok])]
         # ★2026-08-14 Pitch 规格 v2 ④ 口径定版（研究员 14:50 裁决采纳 A 口径）：
         #   pv 触发 = 动态名单（排风格暴露 + F3 家族去重）hits≥6 + 双 rank≥0.75 + 成交额≥0.5 亿
         #   ——动态名单是 health 有效因子（五强已衰减，B-6 协议与 R-4 双低不兼容）；
