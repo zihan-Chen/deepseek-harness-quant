@@ -111,20 +111,33 @@ def analyse(code: str, date: str, name: str = "") -> dict:
     hold_s = 3 if hold_share >= 0.30 else 2 if hold_share >= 0.20 else 1 if hold_share >= 0.10 else 0
     strength = vol_s + dir_s + hold_s
 
-    if strength >= 6:
-        verdict, why = "过热·不执行", f"竞价强度 {strength}/10（量能{vol_s}+方向{dir_s}+承接{hold_s}）"
-    elif gap > 0.05:
-        verdict, why = "高开诱多·不执行", f"高开 {gap:.1%} > 5%"
-    elif gap > 0.02 and hold_share < 0.08:
-        verdict, why = "承接不足·观察", f"高开 {gap:.1%} 但承接量仅占日均 {hold_share:.1%}"
+    # ★2026-11-29 用户裁决：四档分级（原来只有不执行/可执行，把强势误判成诱多）
+    #   诱多   = 高开>5% 且承接<50%（放量不接 → 出货）
+    #   减半仓 = 强度>=6 且承接>=50%（真强势，但 5-20 日有反转风险 → 降仓不放弃）
+    #   等回踩 = 强度>=6 但承接一般，或 高开>2% 且承接<25%
+    if gap > 0.05 and hold_share < 0.50:
+        tier, advice = "不执行", "高开诱多，放弃"
+        why = f"高开 {gap:.1%} 但承接仅 {hold_share:.0%}（放量不接 = 出货特征）"
+    elif strength >= 6 and hold_share >= 0.50:
+        tier, advice = "减半仓", "仓位减半，止损上移"
+        why = f"竞价强度 {strength}/10 + 承接 {hold_share:.0%}（强势，但防 5-20 日反转）"
+    elif strength >= 6:
+        tier, advice = "等回踩", "不追高，回踩再进"
+        why = f"竞价强度 {strength}/10，承接一般 {hold_share:.0%}"
+    elif gap > 0.02 and hold_share < 0.25:
+        tier, advice = "等回踩", "不追高，回踩再进"
+        why = f"高开 {gap:.1%} 但承接仅 {hold_share:.0%}"
     else:
-        verdict, why = "可执行", f"强度 {strength}/10 · 高开 {gap:+.1%} · 开盘量占日均 {share20:.1%} · 承接 {hold_share:.1%}"
+        tier, advice = "正常执行", "按计划执行"
+        why = f"强度 {strength}/10 · 高开 {gap:+.1%} · 开盘占日均 {share20:.0%} · 承接 {hold_share:.0%}"
+    verdict = tier
 
     return {
         "code": code, "name": name, "gap": round(gap, 4),
         "v30_ratio": round(v30_ratio, 2), "first5_ratio": round(first5_ratio, 2),
         "share20": round(share20, 4), "hold_share": round(hold_share, 4),
-        "strength": strength, "verdict": verdict, "why": why,
+        "strength": strength, "tier": tier, "advice": advice,
+        "verdict": verdict, "why": why,
     }
 
 
@@ -142,10 +155,10 @@ def main() -> int:
     ap.add_argument("--codes", default=None, help="逗号分隔，指定股票")
     args = ap.parse_args()
 
-    con = sqlite3.connect(f"{BARS.resolve().as_uri()}?mode=ro&immutable=1", uri=True)
-    last = con.execute("SELECT MAX(date) FROM daily_bar WHERE adjust='qfq'").fetchone()[0]
-    con.close()
-    date = args.date or last
+    # ★2026-11-29 实盘修正：默认用**今天**（系统日期），不是 bars 的最新日。
+    #   原因：9:36 跑时当日日线还没入库，bars MAX(date) 会是昨天 → 会去分析昨天的竞价，
+    #   得到的是过期裁决。历史复盘请显式传 --date。
+    date = args.date or datetime.now().strftime("%Y-%m-%d")
 
     if args.codes:
         cands = [(c.strip(), "") for c in args.codes.split(",") if c.strip()]
@@ -159,6 +172,12 @@ def main() -> int:
     ok = [r for r in rows if "error" not in r]
 
     LOGS.mkdir(exist_ok=True)
+    # ★2026-11-29：无有效行（非交易日 / 未到 9:31）→ 不写文件、不覆盖已有裁决
+    if not ok:
+        print(f"竞价过滤 {date}：无有效分钟数据（非交易日或未开盘），不写结果文件")
+        for r in rows:
+            print(f"  {r['code']} {r.get('name','')} 跳过：{r.get('error')}")
+        return 0
     out = LOGS / f"auction_filter_{date}.json"
     out.write_text(json.dumps({
         "date": date, "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -187,11 +206,11 @@ def main() -> int:
         if "error" in r:
             print(f"  {r['code']} {r.get('name',''):<6} 跳过：{r['error']}")
         else:
-            print(f"  {r['code']} {r.get('name',''):<6} {r['verdict']:<12} "
+            print(f"  {r['code']} {r.get('name',''):<6} {r['tier']:<6} {r.get('advice',''):<12} "
                   f"gap={r['gap']:+.1%} 开盘量占日均={r['share20']:.1%} 承接={r['hold_share']:.1%} strength={r['strength']}")
-    skip = sum(1 for r in ok if r["verdict"].endswith("不执行"))
-    print(f"结论：可执行 {len(ok) - skip} / 不执行 {skip} / 观察 "
-          f"{sum(1 for r in ok if '观察' in r['verdict'])}")
+    from collections import Counter
+    cnt = Counter(r["tier"] for r in ok)
+    print("结论：" + " / ".join(f"{k} {v}" for k, v in cnt.items()))
     return 0
 
 

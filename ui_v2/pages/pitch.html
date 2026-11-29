@@ -357,6 +357,20 @@
       '<div class="pv-act">' + actionHtml(o.code, o.name, o.otype_name || o.otype) + '</div>' +
       '</div>';
   }
+  /* ★2026-11-29 竞价四档裁决（/api/live/auction_filter）：短线卡片显示"今天进不进" */
+  var AUCTION_TIERS = {};
+  function auColor(t) {
+    return t === '正常执行' ? '#27ae60' : t === '减半仓' ? '#f2c94c'
+      : t === '等回踩' ? '#5e6ad2' : t === '不执行' ? '#eb5757' : '#94A3B8';
+  }
+  function auctionBadge(code) {
+    var a = AUCTION_TIERS[code];
+    if (!a) return '';
+    var c = auColor(a.tier);
+    return '<span class="pv-badge" style="background:' + c + '1f;border-color:' + c + '55;color:' + c + ';font-weight:700" ' +
+      'title="' + R._f(a.why || '') + '">竞价 ' + R._f(a.tier) + (a.advice ? ' · ' + R._f(a.advice) : '') + '</span>';
+  }
+
   function techCard(o) {
     var conf = o.confidence ? '<span>置信 <b>' + R._f(o.confidence) + '</b></span>' : '';
     // ★#322 短线增强：express_strong 强因子直通标记（gap ICIR120 等）
@@ -371,6 +385,7 @@
       o.is_new ? '<span class="pv-badge pv-strong">NEW</span>' : '',
       o.tech_label ? '<span class="pv-badge">' + R._f(o.tech_label) + '</span>' : '',
       express,
+      auctionBadge(o.code),
       riskBadge(o.risk_level)
     ].join('');
     // ★#334 怎么来的引导区块（trigger + evidence 完整，对齐长线 pitchCard）
@@ -608,7 +623,14 @@
 
   /* ── Tab 3：Pitch 短线（tech）── */
   function loadPitchShort(box) {
-    LW.api.get('/api/live/tech').then(function (d) {
+    LW.api.get('/api/live/auction_filter').then(function (a) {
+      AUCTION_TIERS = {};
+      ((a && a.rows) || []).forEach(function (r) {
+        if (r && r.code && !r.error && r.tier) AUCTION_TIERS[r.code] = r;
+      });
+    }).catch(function () { AUCTION_TIERS = {}; }).then(function () {
+      return LW.api.get('/api/live/tech');
+    }).then(function (d) {
       var es = d.entries || [];
       var cards = es.map(techCard).join('');
       // ★#348 类型分布动态（不写死"情绪/事件"）
@@ -632,7 +654,9 @@
               (b.note ? ' <span style="color:#f2c94c;opacity:.8">(' + R._f(b.note) + ')</span>' : '') + '</div>';
           }).join('') + '</div>'
         : '';
-      box.innerHTML = '<div class="v2-card" style="margin-top:0"><h2> Pitch 短线 <span class="tag">' + es.length + ' 只' + (typeTxt ? ' · ' + typeTxt : '') + ' · 带止损/置信度</span></h2>' +
+      var nu = Object.keys(AUCTION_TIERS).length;
+      box.innerHTML = '<div class="v2-card" style="margin-top:0"><h2> Pitch 短线 <span class="tag">' + es.length + ' 只' + (typeTxt ? ' · ' + typeTxt : '') + ' · 带止损/置信度' +
+        (nu ? ' · 竞价裁决 ' + nu + ' 只' : '') + '</span></h2>' +
         '<div class="mini" style="margin-bottom:6px;color:#5e6ad2"><b>⏰ 明日开盘买入清单（T+1）</b></div>' + (buyList || '<div class="mini">暂无</div>') +
         '<div class="pv-grid" style="margin-top:8px">' + (cards || '<div class="mini">暂无</div>') + '</div>' +
         techEvidenceHtml + '</div>';

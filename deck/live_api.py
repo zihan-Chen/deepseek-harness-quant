@@ -2516,6 +2516,39 @@ def live_strong_hits() -> dict:
         return {"ok": False, "error": str(e)[:120]}
 
 
+def live_auction_filter() -> dict:
+    """竞价执行过滤（scripts/auction_filter.py 产出）→ 短线候选四档裁决。
+
+    读 logs/auction_filter_*.json（按 mtime 取最新）→ {ok, date, rows, n}。
+    页面短线卡片据此显示「竞价 正常执行/减半仓/等回踩/不执行」徽章。
+    60s 缓存（一天只变一次，缓存只为省 IO）。
+    """
+    import time as _t
+    _c = getattr(live_auction_filter, "_cache", None)
+    if _c and _t.time() - _c[0] < 60:
+        return _c[1]
+    try:
+        files = sorted(glob.glob(str(BASE / "logs" / "auction_filter_*.json")),
+                       key=os.path.getmtime, reverse=True)
+        out = None
+        for _f in files:
+            try:
+                _d = json.loads(Path(_f).read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            if any(not r.get("error") for r in (_d.get("rows") or [])):
+                out = _d
+                out["ok"] = True
+                break
+        if out is None:
+            out = {"ok": False, "rows": [],
+                   "error": "尚无有效竞价裁决（每日 9:36 自动跑，或手动 python scripts/auction_filter.py --date YYYY-MM-DD）"}
+    except Exception as e:
+        out = {"ok": False, "rows": [], "error": str(e)[:120]}
+    live_auction_filter._cache = (_t.time(), out)
+    return out
+
+
 def live_auction() -> dict:
     """★2026-08-14 #424 竞价因子展示（用户"竞价因子界面没有"）
     当日竞价强度排名 + 过热回避标记（strength≥6 高开放量 → 机会池减分防追高）

@@ -644,6 +644,7 @@ class Handler(BaseHTTPRequestHandler):
                 or path == "/api/live/factor_ui_pack" \
                 or path == "/api/live/rotation_calendar" \
                 or path == "/api/live/auction" \
+                or path == "/api/live/auction_filter" \
                 or path == "/api/live/realtime" \
                 or path == "/api/live/endpoints" \
                 or path == "/api/live/turnlow_top" \
@@ -677,6 +678,7 @@ class Handler(BaseHTTPRequestHandler):
                       "factor_ui_pack": live_api.live_factor_ui_pack,
                       "rotation_calendar": live_api.live_rotation_calendar,
                       "auction": live_api.live_auction,
+                      "auction_filter": live_api.live_auction_filter,   # ★2026-11-29 竞价四档裁决
                       "realtime": live_api.live_realtime,   # ★2026-08-14 盘中实时行情
                       "endpoints": live_api.live_endpoints,   # ★2026-08-14 API接口状态探测
                       "turnlow_top": live_api.live_turnlow_top,   # ★2026-08-15 turn_low 防守主力参考
