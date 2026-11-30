@@ -21,7 +21,14 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE))
-import dsh_env  # noqa: F401
+try:
+    import dsh_env  # noqa: F401
+except ModuleNotFoundError:
+    import sys as _sys, pathlib as _pl
+    _root = next((p for p in _pl.Path(__file__).resolve().parents if (p / "dsh_env.py").exists()), None)
+    if _root and str(_root) not in _sys.path:
+        _sys.path.insert(0, str(_root))
+    import dsh_env  # noqa: F401
 
 CACHE = BASE / "data" / "cache"
 LHB = CACHE / "lhb_full.db"

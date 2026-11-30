@@ -1,5 +1,13 @@
-﻿import dsh_env  # noqa: F401
 # -*- coding: utf-8 -*-
+try:
+    import dsh_env  # noqa: F401  (TEMP 短路径修复，见 dsh_env.py)
+except ModuleNotFoundError:  # 以脚本方式直接运行时，先把仓库根加入 sys.path
+    import sys as _sys
+    import pathlib as _pl
+    _root = next((p for p in _pl.Path(__file__).resolve().parents if (p / "dsh_env.py").exists()), None)
+    if _root and str(_root) not in _sys.path:
+        _sys.path.insert(0, str(_root))
+    import dsh_env  # noqa: F401
 """QuantDeck 启动器：一键启动 量化 Deck（:8787）+ DeepSeek HARNESS（:3080）。
 
 行为：

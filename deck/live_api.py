@@ -1,5 +1,13 @@
-﻿import dsh_env  # noqa: F401
 # -*- coding: utf-8 -*-
+try:
+    import dsh_env  # noqa: F401  (TEMP 短路径修复，见 dsh_env.py)
+except ModuleNotFoundError:  # 以脚本方式直接运行时，先把仓库根加入 sys.path
+    import sys as _sys
+    import pathlib as _pl
+    _root = next((p for p in _pl.Path(__file__).resolve().parents if (p / "dsh_env.py").exists()), None)
+    if _root and str(_root) not in _sys.path:
+        _sys.path.insert(0, str(_root))
+    import dsh_env  # noqa: F401
 """deck/live_api.py — 实时 API 层（任务包 F1，2026-08-10 总指导自接）
 
 ★目标：页面从"静态 HTML 快照"升级为"JS 拉实时接口"。
